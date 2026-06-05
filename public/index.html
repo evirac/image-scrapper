@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Comic Scraper</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f0f;
+      --surface: #181818;
+      --border: #2a2a2a;
+      --border-focus: #555;
+      --text: #e8e8e8;
+      --muted: #666;
+      --accent: #d4f54a;
+      --accent-dim: rgba(212,245,74,0.12);
+      --error: #ff5c5c;
+      --error-dim: rgba(255,92,92,0.1);
+      --success: #4af5a0;
+      --warning: #f5c84a;
+      --mono: 'IBM Plex Mono', monospace;
+      --sans: 'IBM Plex Sans', sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 16px 80px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+
+    header h1 {
+      font-family: var(--mono);
+      font-size: 1.5rem;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+    }
+
+    header p {
+      margin-top: 6px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 28px;
+      width: 100%;
+      max-width: 560px;
+    }
+
+    .card + .card { margin-top: 16px; }
+
+    .card-title {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+
+    .field { margin-bottom: 18px; }
+    .field:last-child { margin-bottom: 0; }
+
+    label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-family: var(--mono);
+      margin-bottom: 6px;
+    }
+
+    input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input:focus { border-color: var(--border-focus); }
+    input::placeholder { color: #3a3a3a; }
+
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    .hint {
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-top: 4px;
+      font-family: var(--mono);
+    }
+
+    button {
+      width: 100%;
+      padding: 11px;
+      border: none;
+      border-radius: 5px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      letter-spacing: 0.04em;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    #startBtn {
+      background: var(--accent);
+      color: #0f0f0f;
+      margin-top: 4px;
+    }
+
+    #stopBtn {
+      background: transparent;
+      border: 1px solid var(--error);
+      color: var(--error);
+      margin-top: 8px;
+      display: none;
+    }
+
+    /* resume banner */
+    #resumeBanner {
+      display: none;
+      background: var(--accent-dim);
+      border: 1px solid rgba(212,245,74,0.25);
+      border-radius: 6px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--accent);
+    }
+
+    #resumeBanner span { color: var(--muted); }
+
+    /* log */
+    #logCard { display: none; }
+
+    #log {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 14px;
+      height: 260px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      line-height: 1.7;
+    }
+
+    #log::-webkit-scrollbar { width: 4px; }
+    #log::-webkit-scrollbar-track { background: transparent; }
+    #log::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .log-line { display: flex; gap: 10px; }
+    .log-ts { color: #3a3a3a; flex-shrink: 0; }
+    .log-msg { color: var(--text); }
+    .log-msg.err { color: var(--error); }
+    .log-msg.ok { color: var(--success); }
+    .log-msg.info { color: var(--warning); }
+
+    /* progress bar */
+    #progressWrap {
+      margin-top: 16px;
+      display: none;
+    }
+
+    #progressMeta {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    #progressBar {
+      height: 3px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    #progressFill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 2px;
+      width: 0%;
+      transition: width 0.4s ease;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>// comic_scraper</h1>
+  <p>node + express · personal use</p>
+</header>
+
+<div id="resumeBanner"></div>
+
+<div class="card">
+  <div class="card-title">Configuration</div>
+
+  <div class="field">
+    <label>Start URL</label>
+    <input type="url" id="startUrl" placeholder="https://example.com/comic/chapter-1/1" />
+  </div>
+
+  <div class="field">
+    <label>Output Folder</label>
+    <input type="text" id="folder" placeholder="chapter-1" />
+    <div class="hint">saved inside /downloads/</div>
+  </div>
+
+  <div class="row">
+    <div class="field">
+      <label>Start Page</label>
+      <input type="number" id="startPage" placeholder="1" min="1" value="1" />
+    </div>
+    <div class="field">
+      <label>End Page</label>
+      <input type="number" id="endPage" placeholder="500" min="1" />
+      <div class="hint">fixed last page number</div>
+    </div>
+  </div>
+
+  <button id="startBtn">▶ Start Download</button>
+  <button id="stopBtn">■ Stop</button>
+</div>
+
+<div class="card" id="logCard">
+  <div class="card-title">Log</div>
+  <div id="progressWrap">
+    <div id="progressMeta">
+      <span id="progressLabel">—</span>
+      <span id="progressPct">0%</span>
+    </div>
+    <div id="progressBar"><div id="progressFill"></div></div>
+  </div>
+  <div id="log" style="margin-top:14px;"></div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let es = null;
+
+  // ── timestamp ─────────────────────────────────────────────────────────────
+  function ts() {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
+  }
+
+  // ── log helpers ───────────────────────────────────────────────────────────
+  function log(msg, cls = '') {
+    const el = document.createElement('div');
+    el.className = 'log-line';
+    el.innerHTML = `<span class="log-ts">${ts()}</span><span class="log-msg ${cls}">${msg}</span>`;
+    $('log').appendChild(el);
+    $('log').scrollTop = $('log').scrollHeight;
+  }
+
+  // ── progress bar ──────────────────────────────────────────────────────────
+  function setProgress(cur, end) {
+    const pct = Math.min(100, Math.round(((cur - 1) / (end)) * 100));
+    $('progressFill').style.width = pct + '%';
+    $('progressPct').textContent = pct + '%';
+    $('progressLabel').textContent = `page ${cur} / ${end}`;
+  }
+
+  // ── UI state ──────────────────────────────────────────────────────────────
+  function setRunning(running) {
+    $('startBtn').disabled = running;
+    $('stopBtn').style.display = running ? 'block' : 'none';
+    ['startUrl','folder','startPage','endPage'].forEach(id => $('id' || id) && ($(`${id}`).disabled = running));
+    // disable inputs properly
+    document.querySelectorAll('input').forEach(el => el.disabled = running);
+  }
+
+  // ── check for resumable session ───────────────────────────────────────────
+  async function checkResume() {
+    const res = await fetch('/api/progress');
+    const data = await res.json();
+    if (data.currentUrl) {
+      const banner = $('resumeBanner');
+      banner.style.display = 'block';
+      banner.innerHTML = `↩ Previous session detected — will auto-resume from <strong>page ${data.currentPage}</strong> &nbsp;<span>(<a href="#" id="clearResume" style="color:var(--muted);text-decoration:underline">discard</a>)</span>`;
+      // pre-fill fields from saved state
+      $('startUrl').value = data.startUrl || '';
+      $('folder').value = data.folder || '';
+      $('startPage').value = data.currentPage || 1;
+      $('endPage').value = data.endPage || '';
+
+      $('clearResume').addEventListener('click', async (e) => {
+        e.preventDefault();
+        await fetch('/api/progress/clear', { method: 'POST' });
+        banner.style.display = 'none';
+      });
+    }
+  }
+
+  checkResume();
+
+  // ── start ─────────────────────────────────────────────────────────────────
+  $('startBtn').addEventListener('click', async () => {
+    const startUrl = $('startUrl').value.trim();
+    const folder   = $('folder').value.trim();
+    const startPage = parseInt($('startPage').value) || 1;
+    const endPage   = parseInt($('endPage').value);
+
+    if (!startUrl || !folder || !endPage) {
+      log('Please fill in all fields.', 'err');
+      $('logCard').style.display = 'block';
+      return;
+    }
+    if (endPage < startPage) {
+      log('End page must be ≥ start page.', 'err');
+      $('logCard').style.display = 'block';
+      return;
+    }
+
+    $('log').innerHTML = '';
+    $('logCard').style.display = 'block';
+    $('progressWrap').style.display = 'block';
+    setProgress(startPage, endPage);
+    setRunning(true);
+
+    const savedRes = await fetch('/api/progress');
+    const saved = await savedRes.json();
+    const params = saved.currentUrl
+      ? new URLSearchParams({ resume: 'true' })
+      : new URLSearchParams({ startUrl, folder, startPage, endPage });
+    es = new EventSource(`/api/download?${params}`);
+
+    es.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+
+      switch (msg.type) {
+        case 'start':
+          log(`Starting — pages ${msg.currentPage} → ${msg.endPage}`, 'info');
+          break;
+        case 'info':
+          log(msg.message, 'info');
+          break;
+        case 'progress':
+          if (msg.status === 'fetching')
+            log(`[${msg.currentPage}/${msg.endPage}] fetching page…`);
+          else if (msg.status === 'downloading')
+            log(`[${msg.currentPage}/${msg.endPage}] downloading image…`);
+          else if (msg.status === 'done') {
+            log(`[${msg.currentPage}/${msg.endPage}] ✓ saved`, 'ok');
+            setProgress(msg.currentPage + 1, msg.endPage);
+          }
+          break;
+        case 'stopped':
+          log(`Stopped at page ${msg.currentPage}. Progress saved — will resume next time.`, 'info');
+          cleanup();
+          break;
+        case 'error':
+          log(msg.message, 'err');
+          log('Progress saved — restart to resume.', 'info');
+          cleanup();
+          break;
+        case 'complete':
+          log('✓ All done!', 'ok');
+          $('progressFill').style.width = '100%';
+          $('progressPct').textContent = '100%';
+          cleanup();
+          break;
+      }
+    };
+
+    es.onerror = () => {
+      log('Connection lost.', 'err');
+      cleanup();
+    };
+  });
+
+  // ── stop ──────────────────────────────────────────────────────────────────
+  $('stopBtn').addEventListener('click', async () => {
+    await fetch('/api/stop', { method: 'POST' });
+  });
+
+  function cleanup() {
+    if (es) { es.close(); es = null; }
+    setRunning(false);
+  }
+</script>
+</body>
+</html>
