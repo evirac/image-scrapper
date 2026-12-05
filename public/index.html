@@ -143,6 +143,13 @@
       display: none;
     }
 
+    #alertsBtn {
+      background: transparent;
+      border: 1px solid var(--border-focus);
+      color: var(--text);
+      margin-top: 8px;
+    }
+
     /* resume banner */
     #resumeBanner {
       display: none;
@@ -252,6 +259,8 @@
 
   <button id="startBtn">▶ Start Download</button>
   <button id="stopBtn">■ Stop</button>
+  <button id="alertsBtn" type="button" aria-describedby="alertsStatus">Enable desktop alerts</button>
+  <p id="alertsStatus" class="hint" role="status">Keep this tab open to receive alerts during a download.</p>
 </div>
 
 <div class="card" id="logCard">
@@ -268,7 +277,50 @@
 
 <script>
   const $ = (id) => document.getElementById(id);
+  const appTitle = document.title;
   let es = null;
+
+  function updateAlertSettings() {
+    const permission = window.Notification?.permission;
+    const button = $('alertsBtn');
+    button.disabled = permission !== 'default';
+
+    if (!permission) {
+      $('alertsStatus').textContent = 'Desktop alerts are unavailable in this browser.';
+    } else if (permission === 'denied') {
+      $('alertsStatus').textContent = 'Desktop alerts are blocked. Allow notifications in your browser’s site settings.';
+    } else if (permission === 'granted') {
+      button.textContent = 'Desktop alerts enabled';
+      $('alertsStatus').textContent = 'Keep this tab open to receive alerts during a download.';
+    }
+  }
+
+  $('alertsBtn').addEventListener('click', async () => {
+    $('alertsBtn').disabled = true;
+    try {
+      await window.Notification.requestPermission();
+      updateAlertSettings();
+    } catch {
+      $('alertsBtn').disabled = false;
+      $('alertsStatus').textContent = 'Could not enable desktop alerts. Check your browser’s site settings.';
+    }
+  });
+  updateAlertSettings();
+
+  function alertDownloadFailure(message) {
+    document.title = `⚠ ${appTitle}`;
+    if (window.Notification?.permission !== 'granted') return;
+
+    try {
+      const notification = new window.Notification(appTitle, { body: message });
+      notification.onclick = () => {
+        window.focus();
+        notification.close();
+      };
+    } catch {
+      // The error is still visible in the tab title and download log.
+    }
+  }
 
   // ── timestamp ─────────────────────────────────────────────────────────────
   function ts() {
@@ -347,15 +399,24 @@
     $('log').innerHTML = '';
     $('logCard').style.display = 'block';
     $('progressWrap').style.display = 'block';
+    document.title = appTitle;
     setProgress(startPage, endPage);
     setRunning(true);
 
-    const savedRes = await fetch('/api/progress');
-    const saved = await savedRes.json();
-    const params = saved.currentUrl
-      ? new URLSearchParams({ resume: 'true' })
-      : new URLSearchParams({ startUrl, folder, startPage, endPage });
-    es = new EventSource(`/api/download?${params}`);
+    try {
+      const savedRes = await fetch('/api/progress');
+      if (!savedRes.ok) throw new Error(`HTTP ${savedRes.status}`);
+      const saved = await savedRes.json();
+      const params = saved.currentUrl
+        ? new URLSearchParams({ resume: 'true' })
+        : new URLSearchParams({ startUrl, folder, startPage, endPage });
+      es = new EventSource(`/api/download?${params}`);
+    } catch {
+      log('Could not start the download. Check that the scraper server is running.', 'err');
+      alertDownloadFailure('Could not start the download. Check that the scraper server is running.');
+      cleanup();
+      return;
+    }
 
     es.onmessage = (e) => {
       const msg = JSON.parse(e.data);
@@ -384,6 +445,11 @@
         case 'error':
           log(msg.message, 'err');
           log('Progress saved — restart to resume.', 'info');
+          alertDownloadFailure('The download stopped with an error. Open the scraper tab for details.');
+          cleanup();
+          break;
+        case 'end':
+          log(msg.message, 'info');
           cleanup();
           break;
         case 'complete':
@@ -396,7 +462,8 @@
     };
 
     es.onerror = () => {
-      log('Connection lost.', 'err');
+      log('Lost connection to the scraper server.', 'err');
+      alertDownloadFailure('Lost connection to the scraper server during the download.');
       cleanup();
     };
   });
